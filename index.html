@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>石头剪刀布 - 肉鸽冒险版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes damage {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        @keyframes heal {
+            0%, 100% { box-shadow: 0 0 0 rgba(34, 197, 94, 0); }
+            50% { box-shadow: 0 0 30px rgba(34, 197, 94, 0.8); }
+        }
+        @keyframes confetti-fall {
+            0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        .damage-shake {
+            animation: damage 0.3s ease-in-out;
+        }
+        .heal-glow {
+            animation: heal 0.6s ease-in-out;
+        }
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            top: -10px;
+            animation: confetti-fall linear forwards;
+            pointer-events: none;
+            z-index: 9999;
+        }
+        .card-item {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        .card-item:hover {
+            transform: translateY(-3px) scale(1.05);
+        }
+        .hp-bar {
+            transition: width 0.5s ease-out;
+        }
+        .choice-btn:hover {
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        .choice-btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+        .choice-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .ad-box {
+            border: 2px dashed #9ca3af;
+            background: repeating-linear-gradient(
+                45deg,
+                #f3f4f6,
+                #f3f4f6 10px,
+                #e5e7eb 10px,
+                #e5e7eb 20px
+            );
+        }
+        .scene-bg {
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+        }
+        .scene-cat {
+            background: linear-gradient(rgba(254, 243, 199, 0.85), rgba(251, 191, 36, 0.75)), 
+                        url('https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=1200') center/cover;
+        }
+        .scene-robot {
+            background: linear-gradient(rgba(15, 23, 42, 0.85), rgba(51, 65, 85, 0.75)), 
+                        url('https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=1200') center/cover;
+        }
+        .scene-devil {
+            background: linear-gradient(rgba(69, 10, 10, 0.85), rgba(220, 38, 38, 0.75)), 
+                        url('https://images.unsplash.com/photo-1518640467707-6811f4a6ab73?w=1200') center/cover;
+        }
+        .scene-prince {
+            background: linear-gradient(rgba(30, 58, 138, 0.85), rgba(59, 130, 246, 0.75)), 
+                        url('https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1200') center/cover;
+        }
+        .scene-princess {
+            background: linear-gradient(rgba(236, 72, 153, 0.85), rgba(168, 85, 247, 0.75)), 
+                        url('https://images.unsplash.com/photo-1490750967868-88aa4486cf69?w=1200') center/cover;
+        }
+        .scene-dragon {
+            background: linear-gradient(rgba(88, 28, 135, 0.85), rgba(147, 51, 234, 0.75)), 
+                        url('https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200') center/cover;
+        }
+        .scene-wizard {
+            background: linear-gradient(rgba(17, 94, 89, 0.85), rgba(20, 184, 166, 0.75)), 
+                        url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200') center/cover;
+        }
+        .scene-ghost {
+            background: linear-gradient(rgba(17, 24, 39, 0.85), rgba(75, 85, 99, 0.75)), 
+                        url('https://images.unsplash.com/photo-1509557965875-b88c97052f0e?w=1200') center/cover;
+        }
+        .scene-phoenix {
+            background: linear-gradient(rgba(127, 29, 29, 0.85), rgba(239, 68, 68, 0.75)), 
+                        url('https://images.unsplash.com/photo-1470813740244-df37b8c1edcb?w=1200') center/cover;
+        }
+        .scene-god {
+            background: linear-gradient(rgba(254, 249, 195, 0.85), rgba(234, 179, 8, 0.75)), 
+                        url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1200') center/cover;
+        }
+    </style>
+</head>
+<body id="game-body" class="scene-cat scene-bg min-h-screen transition-all duration-1000">
+    <div class="container mx-auto px-4 py-4 max-w-7xl">
+        <!-- 顶部状态栏 -->
+        <div class="bg-white/90 backdrop-blur rounded-xl shadow-lg p-4 mb-4">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-4">
+                    <h1 class="text-xl font-bold text-gray-800">✊✋✌️ 石头剪刀布冒险</h1>
+                    <span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-sm font-medium">
+                        第 <span id="current-level">1</span> 关
+                    </span>
+                </div>
+                <div class="flex gap-3">
+                    <button id="inventory-btn" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg transition text-sm font-medium">
+                        🎒 背包
+                    </button>
+                    <button id="reset-btn" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition text-sm font-medium">
+                        🔄 重开
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 血条区域 -->
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <!-- 玩家血条 -->
+            <div class="bg-white/90 backdrop-blur rounded-xl shadow-lg p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="font-semibold text-gray-700">👤 勇者</span>
+                    <span id="player-hp-text" class="text-green-600 font-bold">20 / 20</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-4">
+                    <div id="player-hp-bar" class="hp-bar bg-gradient-to-r from-green-500 to-emerald-600 h-4 rounded-full" style="width: 100%"></div>
+                </div>
+            </div>
+            <!-- Boss血条 -->
+            <div class="bg-white/90 backdrop-blur rounded-xl shadow-lg p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <span id="boss-name" class="font-semibold text-gray-700">🐱 猫咪</span>
+                    <span id="boss-hp-text" class="text-red-600 font-bold">5 / 5</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-4">
+                    <div id="boss-hp-bar" class="hp-bar bg-gradient-to-r from-red-500 to-red-600 h-4 rounded-full" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Buff状态 -->
+        <div class="bg-white/90 backdrop-blur rounded-xl shadow-lg p-3 mb-4">
+            <div class="flex items-center gap-4 flex-wrap">
+                <span class="text-gray-600 text-sm">当前Buff:</span>
+                <div id="buffs-area" class="flex gap-2">
+                    <span class="text-gray-400 text-sm">无</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 对手出招历史记录 -->
+        <div class="bg-white/90 backdrop-blur rounded-xl shadow-lg p-3 mb-4">
+            <div class="flex items-center gap-4">
+                <span class="text-gray-600 text-sm">对手历史出招:</span>
+                <div id="history-area" class="flex gap-2 flex-wrap">
+                    <span class="text-gray-400 text-sm">暂无记录</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-col lg:flex-row gap-4">
+            <!-- 左侧广告位 -->
+            <div class="lg:w-40 flex-shrink-0 hidden lg:block">
+                <div class="ad-box h-80 rounded-lg flex flex-col items-center justify-center text-gray-500 p-3 bg-white/80">
+                    <div class="text-3xl mb-2">📢</div>
+                    <div class="font-bold text-center text-sm">广告位招租</div>
+                    <div class="text-xs mt-2 text-center">黄金展示位置 欢迎洽谈合作</div>
+                </div>
+            </div>
+
+            <!-- 游戏主区域 -->
+            <div class="flex-grow">
+                <div class="bg-white/90 backdrop-blur rounded-xl shadow-lg p-5" id="game-area">
+                    <!-- 电脑出拳区域 -->
+                    <div class="text-center mb-4">
+                        <h3 id="ai-title" class="text-lg font-semibold text-gray-600 mb-2">🐱 猫咪</h3>
+                        <div id="computer-choice" class="text-7xl h-24 flex items-center justify-center">❓</div>
+                        <p id="computer-label" class="text-gray-500 text-sm mt-1">等待出招...</p>
+                    </div>
+
+                    <!-- 预言提示 -->
+                    <div id="predict-hint" class="hidden text-center bg-blue-100 text-blue-700 py-2 px-4 rounded-lg mb-4 font-medium">
+                        🔮 预言术：对手下回合将出 <span id="predict-choice"></span>
+                    </div>
+
+                    <!-- 结果显示 -->
+                    <div id="result-display" class="text-center text-xl font-bold py-3 h-12">
+                        选择你的出拳!
+                    </div>
+
+                    <!-- 玩家选择区域 -->
+                    <div class="text-center mt-4">
+                        <h3 class="text-lg font-semibold text-gray-600 mb-3">👤 玩家</h3>
+                        <div class="flex justify-center gap-3" id="player-buttons">
+                            <button class="choice-btn bg-blue-500 hover:bg-blue-600 text-white text-5xl p-5 rounded-xl shadow-md" data-choice="rock">✊</button>
+                            <button class="choice-btn bg-green-500 hover:bg-green-600 text-white text-5xl p-5 rounded-xl shadow-md" data-choice="paper">✋</button>
+                            <button class="choice-btn bg-orange-500 hover:bg-orange-600 text-white text-5xl p-5 rounded-xl shadow-md" data-choice="scissors">✌️</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧广告位 -->
+            <div class="lg:w-40 flex-shrink-0 hidden lg:block">
+                <div class="ad-box h-80 rounded-lg flex flex-col items-center justify-center text-gray-500 p-3 bg-white/80">
+                    <div class="text-3xl mb-2">📢</div>
+                    <div class="font-bold text-center text-sm">广告位招租</div>
+                    <div class="text-xs mt-2 text-center">专属曝光窗口 欢迎洽谈合作</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部版权信息 -->
+        <footer class="mt-6 text-center text-white/80 text-xs">
+            <p>广告位投放或商业合作请联系 xsc040327@163.com</p>
+        </footer>
+    </div>
+
+    <!-- 背包弹窗 -->
+    <div id="inventory-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden">
+        <div id="inventory-content" class="bg-white rounded-2xl p-5 max-w-lg mx-4 w-full transform scale-0 transition-transform duration-300">
+            <h2 class="text-xl font-bold mb-4 text-center">🎒 我的背包</h2>
+            <div id="inventory-items" class="grid grid-cols-4 gap-3 mb-4 max-h-80 overflow-y-auto">
+            </div>
+            <div class="text-center">
+                <button id="inventory-close" class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded-lg font-medium transition">
+                    关闭
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 掉落物弹窗 -->
+    <div id="drop-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden">
+        <div id="drop-content" class="bg-white rounded-2xl p-6 text-center max-w-sm mx-4 transform scale-0 transition-transform duration-300">
+            <div class="text-6xl mb-3" id="drop-icon">🎁</div>
+            <h2 class="text-xl font-bold mb-2">获得物品!</h2>
+            <p id="drop-name" class="text-gray-600 mb-4"></p>
+            <p id="drop-desc" class="text-gray-500 text-sm mb-4"></p>
+            <button id="drop-close" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg font-medium transition">
+                收下
+            </button>
+        </div>
+    </div>
+
+    <!-- 关卡完成弹窗 -->
+    <div id="level-complete-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-2xl p-6 text-center max-w-md mx-4 transform scale-0 transition-transform duration-300" id="level-content">
+            <div class="text-7xl mb-3">🎉</div>
+            <h2 class="text-2xl font-bold mb-2 text-green-600">关卡通关!</h2>
+            <p id="level-reward" class="text-gray-600 mb-4"></p>
+            <button id="level-next" class="bg-green-500 hover:bg-green-600 text-white px-8 py-3 rounded-xl font-semibold transition">
+                进入下一关
+            </button>
+        </div>
+    </div>
+
+    <!-- 游戏结束弹窗 -->
+    <div id="gameover-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-2xl p-6 text-center max-w-md mx-4 transform scale-0 transition-transform duration-300" id="gameover-content">
+            <div class="text-7xl mb-3">💀</div>
+            <h2 class="text-2xl font-bold mb-2 text-red-600">游戏结束</h2>
+            <p class="text-gray-600 mb-4">勇者倒下了...</p>
+            <button id="gameover-restart" class="bg-red-500 hover:bg-red-600 text-white px-8 py-3 rounded-xl font-semibold transition">
+                重新开始
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 关卡配置
+        const levels = [
+            { id: 1, name: '猫咪', emoji: '🐱', theme: 'scene-cat', bossHp: 5, description: '入门关卡，无特殊机制' },
+            { id: 2, name: '机器人', emoji: '🤖', theme: 'scene-robot', bossHp: 8, description: '平局时随机一方扣1血' },
+            { id: 3, name: '公主', emoji: '👸', theme: 'scene-princess', bossHp: 10, description: '平局时玩家获胜' },
+            { id: 4, name: '魔鬼', emoji: '👿', theme: 'scene-devil', bossHp: 12, description: '失败时额外扣1血' },
+            { id: 5, name: '王子', emoji: '🤴', theme: 'scene-prince', bossHp: 15, description: 'BOSS免疫首次伤害' },
+            { id: 6, name: '幽灵', emoji: '👻', theme: 'scene-ghost', bossHp: 18, description: '每回合有30%几率闪避' },
+            { id: 7, name: '巫师', emoji: '🧙', theme: 'scene-wizard', bossHp: 20, description: '每3回合强制平局' },
+            { id: 8, name: '巨龙', emoji: '🐉', theme: 'scene-dragon', bossHp: 25, description: '攻击有几率暴击双倍' },
+            { id: 9, name: '凤凰', emoji: '🔥', theme: 'scene-phoenix', bossHp: 30, description: '首次死亡时复活半血' },
+            { id: 10, name: '创世神', emoji: '👼', theme: 'scene-god', bossHp: 50, description: '随机改变胜负判定' }
+        ];
+
+        // 道具卡片
+        const cards = [
+            { id: 'heal', name: '回血卡', emoji: '💚', desc: '回复1-5点生命值', rarity: 'common' },
+            { id: 'maxhp', name: '血量上限卡', emoji: '❤️', desc: '永久+1血量上限', rarity: 'uncommon' },
+            { id: 'damage', name: '增伤卡', emoji: '⚔️', desc: '下回合伤害+1-5', rarity: 'uncommon' },
+            { id: 'predict', name: '预言卡', emoji: '🔮', desc: '预知下回合对手出拳', rarity: 'rare' },
+            { id: 'shield', name: '护盾卡', emoji: '🛡️', desc: '下次受伤害-2', rarity: 'rare' }
+        ];
+
+        // 游戏状态
+        let gameState = {
+            currentLevel: 0,
+            playerHp: 20,
+            playerMaxHp: 20,
+            bossHp: 5,
+            bossMaxHp: 5,
+            inventory: {},
+            buffs: {
+                extraDamage: 0,
+                shield: 0,
+                predict: false,
+                princeImmune: true,
+                phoenixRevived: false,
+                wizardCounter: 0
+            },
+            totalTurns: 0,
+            isPlaying: false
+        };
+
+        const choices = ['rock', 'paper', 'scissors'];
+        const choiceEmojis = { rock: '✊', paper: '✋', scissors: '✌️' };
+        const choiceNames = { rock: '石头', paper: '布', scissors: '剪刀' };
+
+        // DOM元素
+        const gameBody = document.getElementById('game-body');
+        const gameArea = document.getElementById('game-area');
+        const currentLevelEl = document.getElementById('current-level');
+        const bossNameEl = document.getElementById('boss-name');
+        const bossHpTextEl = document.getElementById('boss-hp-text');
+        const bossHpBarEl = document.getElementById('boss-hp-bar');
+        const playerHpTextEl = document.getElementById('player-hp-text');
+        const playerHpBarEl = document.getElementById('player-hp-bar');
+        const aiTitleEl = document.getElementById('ai-title');
+        const computerChoiceEl = document.getElementById('computer-choice');
+        const computerLabelEl = document.getElementById('computer-label');
+        const resultDisplayEl = document.getElementById('result-display');
+        const choiceButtons = document.querySelectorAll('.choice-btn');
+        const playerButtons = document.getElementById('player-buttons');
+        const buffsArea = document.getElementById('buffs-area');
+        const predictHint = document.getElementById('predict-hint');
+        const predictChoice = document.getElementById('predict-choice');
+        
+        const inventoryBtn = document.getElementById('inventory-btn');
+        const inventoryModal = document.getElementById('inventory-modal');
+        const inventoryContent = document.getElementById('inventory-content');
+        const inventoryItems = document.getElementById('inventory-items');
+        const inventoryClose = document.getElementById('inventory-close');
+        
+        const dropModal = document.getElementById('drop-modal');
+        const dropContent = document.getElementById('drop-content');
+        const dropIcon = document.getElementById('drop-icon');
+        const dropName = document.getElementById('drop-name');
+        const dropDesc = document.getElementById('drop-desc');
+        const dropClose = document.getElementById('drop-close');
+        
+        const levelCompleteModal = document.getElementById('level-complete-modal');
+        const levelContent = document.getElementById('level-content');
+        const levelReward = document.getElementById('level-reward');
+        const levelNext = document.getElementById('level-next');
+        
+        const gameoverModal = document.getElementById('gameover-modal');
+        const gameoverContent = document.getElementById('gameover-content');
+        const gameoverRestart = document.getElementById('gameover-restart');
+        
+        const resetBtn = document.getElementById('reset-btn');
+        const historyArea = document.getElementById('history-area');
+
+        // 初始化关卡
+        function initLevel() {
+            const level = levels[gameState.currentLevel];
+            gameState.bossHp = level.bossHp;
+            gameState.bossMaxHp = level.bossHp;
+            gameState.buffs.princeImmune = gameState.currentLevel === 4;
+            gameState.buffs.phoenixRevived = false;
+            gameState.buffs.wizardCounter = 0;
+            
+            currentLevelEl.textContent = level.id;
+            bossNameEl.textContent = `${level.emoji} ${level.name}`;
+            aiTitleEl.textContent = `${level.emoji} ${level.name}`;
+            
+            // 更换背景主题
+            levels.forEach(l => gameBody.classList.remove(l.theme));
+            gameBody.classList.add(level.theme);
+            
+            updateHpDisplay();
+            updateBuffsDisplay();
+        }
+
+        // 更新血条显示
+        function updateHpDisplay() {
+            bossHpTextEl.textContent = `${gameState.bossHp} / ${gameState.bossMaxHp}`;
+            bossHpBarEl.style.width = `${(gameState.bossHp / gameState.bossMaxHp) * 100}%`;
+            
+            playerHpTextEl.textContent = `${gameState.playerHp} / ${gameState.playerMaxHp}`;
+            playerHpBarEl.style.width = `${(gameState.playerHp / gameState.playerMaxHp) * 100}%`;
+        }
+
+        // 更新Buff显示
+        function updateBuffsDisplay() {
+            buffsArea.innerHTML = '';
+            const activeBuffs = [];
+            
+            if (gameState.buffs.extraDamage > 0) activeBuffs.push(`⚔️ +${gameState.buffs.extraDamage}伤害`);
+            if (gameState.buffs.shield > 0) activeBuffs.push(`🛡️ 护盾-${gameState.buffs.shield}`);
+            if (gameState.buffs.predict) activeBuffs.push(`🔮 预言`);
+            
+            if (activeBuffs.length === 0) {
+                buffsArea.innerHTML = '<span class="text-gray-400 text-sm">无</span>';
+            } else {
+                activeBuffs.forEach(buff => {
+                    const el = document.createElement('span');
+                    el.className = 'bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs font-medium';
+                    el.textContent = buff;
+                    buffsArea.appendChild(el);
+                });
+            }
+            
+            if (gameState.buffs.predict) {
+                predictHint.classList.remove('hidden');
+            } else {
+                predictHint.classList.add('hidden');
+            }
+        }
+
+        // 电脑随机选择
+        function getComputerChoice() {
+            if (gameState.buffs.predict) {
+                gameState.buffs.predict = false;
+                updateBuffsDisplay();
+            }
+            const choice = choices[Math.floor(Math.random() * 3)];
+            
+            if (gameState.buffs.predict) {
+                predictChoice.textContent = choiceNames[choice];
+            }
+            
+            return choice;
+        }
+
+        // 判断胜负
+        function getResult(playerChoice, computerChoice) {
+            if (playerChoice === computerChoice) return 'draw';
+            if (
+                (playerChoice === 'rock' && computerChoice === 'scissors') ||
+                (playerChoice === 'paper' && computerChoice === 'rock') ||
+                (playerChoice === 'scissors' && computerChoice === 'paper')
+            ) {
+                return 'win';
+            }
+            return 'lose';
+        }
+
+        // 电脑出拳动画
+        async function computerRollAnimation() {
+            const rollCount = 15;
+            for (let i = 0; i < rollCount; i++) {
+                const randomChoice = choices[Math.floor(Math.random() * 3)];
+                computerChoiceEl.textContent = choiceEmojis[randomChoice];
+                await new Promise(r => setTimeout(r, 50 + i * 5));
+            }
+        }
+
+        // 随机掉落物品
+        function randomDrop() {
+            if (Math.random() > 0.6) return;
+            
+            const weights = [40, 25, 20, 10, 5];
+            let total = weights.reduce((a, b) => a + b, 0);
+            let random = Math.random() * total;
+            
+            for (let i = 0; i < cards.length; i++) {
+                random -= weights[i];
+                if (random <= 0) {
+                    const card = cards[i];
+                    gameState.inventory[card.id] = (gameState.inventory[card.id] || 0) + 1;
+                    
+                    dropIcon.textContent = card.emoji;
+                    dropName.textContent = card.name;
+                    dropDesc.textContent = card.desc;
+                    dropModal.classList.remove('hidden');
+                    setTimeout(() => dropContent.style.transform = 'scale(1)', 50);
+                    return;
+                }
+            }
+        }
+
+        // 生成彩带
+        function createConfetti() {
+            const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'];
+            for (let i = 0; i < 80; i++) {
+                setTimeout(() => {
+                    const confetti = document.createElement('div');
+                    confetti.className = 'confetti';
+                    confetti.style.left = Math.random() * 100 + 'vw';
+                    confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    confetti.style.animationDuration = (Math.random() * 2 + 1) + 's';
+                    confetti.style.borderRadius = Math.random() > 0.5 ? '50%' : '0';
+                    document.body.appendChild(confetti);
+                    setTimeout(() => confetti.remove(), 3000);
+                }, i * 15);
+            }
+        }
+
+        // 处理关卡特殊机制
+        function applyLevelMechanics(result, playerChoice, computerChoice) {
+            const level = gameState.currentLevel;
+            let damage = 1 + gameState.buffs.extraDamage;
+            gameState.buffs.extraDamage = 0;
+            
+            if (result === 'win') {
+                // 王子免疫首次攻击
+                if (level === 4 && gameState.buffs.princeImmune) {
+                    gameState.buffs.princeImmune = false;
+                    return { bossDamage: 0, playerDamage: 0, message: '王子的防护罩抵挡了攻击!' };
+                }
+                
+                // 幽灵闪避
+                if (level === 5 && Math.random() < 0.3) {
+                    return { bossDamage: 0, playerDamage: 0, message: '幽灵闪避了攻击!' };
+                }
+                
+                // 巨龙暴击
+                if (level === 7 && Math.random() < 0.3) {
+                    damage *= 2;
+                    return { bossDamage: damage, playerDamage: 0, message: `暴击! 造成${damage}点伤害!` };
+                }
+                
+                return { bossDamage: damage, playerDamage: 0, message: `对BOSS造成${damage}点伤害!` };
+            }
+            
+            if (result === 'lose') {
+                let playerDamage = 1;
+                
+                // 护盾减伤
+                if (gameState.buffs.shield > 0) {
+                    playerDamage = Math.max(0, playerDamage - gameState.buffs.shield);
+                    gameState.buffs.shield = 0;
+                }
+                
+                // 魔鬼额外伤害
+                if (level === 3) playerDamage += 1;
+                
+                return { bossDamage: 0, playerDamage: playerDamage, message: `受到${playerDamage}点伤害!` };
+            }
+            
+            if (result === 'draw') {
+                // 机器人随机伤害
+                if (level === 1) {
+                    if (Math.random() < 0.5) {
+                        return { bossDamage: 1, playerDamage: 0, message: '平局，系统故障，BOSS受到1点伤害!' };
+                    } else {
+                        return { bossDamage: 0, playerDamage: 1, message: '平局，系统过载，你受到1点伤害!' };
+                    }
+                }
+                
+                // 公主平局算赢
+                if (level === 2) {
+                    return { bossDamage: 1, playerDamage: 0, message: '公主恩典，平局算你赢!' };
+                }
+                
+                // 巫师强制平局
+                if (level === 6) {
+                    gameState.buffs.wizardCounter++;
+                }
+            }
+            
+            return { bossDamage: 0, playerDamage: 0, message: '平局!' };
+        }
+
+        // 游戏主逻辑
+        async function playGame(playerChoice) {
+            if (gameState.isPlaying) return;
+            gameState.isPlaying = true;
+            gameState.totalTurns++;
+            
+            // 禁用按钮
+            choiceButtons.forEach(btn => btn.disabled = true);
+            playerButtons.style.opacity = '0.5';
+            
+            await computerRollAnimation();
+            
+            const computerChoice = getComputerChoice();
+            let result = getResult(playerChoice, computerChoice);
+            
+            // 巫师强制平局
+            if (gameState.currentLevel === 6 && gameState.buffs.wizardCounter >= 2) {
+                result = 'draw';
+                gameState.buffs.wizardCounter = 0;
+            }
+            
+            computerChoiceEl.textContent = choiceEmojis[computerChoice];
+            computerLabelEl.textContent = `${levels[gameState.currentLevel].name}出了 ${choiceNames[computerChoice]}`;
+            
+            const mechanics = applyLevelMechanics(result, playerChoice, computerChoice);
+            
+            // 应用伤害
+            if (mechanics.bossDamage > 0) {
+                gameState.bossHp = Math.max(0, gameState.bossHp - mechanics.bossDamage);
+                gameArea.classList.add('damage-shake');
+                setTimeout(() => gameArea.classList.remove('damage-shake'), 300);
+            }
+            
+            if (mechanics.playerDamage > 0) {
+                gameState.playerHp = Math.max(0, gameState.playerHp - mechanics.playerDamage);
+                gameArea.classList.add('damage-shake');
+                setTimeout(() => gameArea.classList.remove('damage-shake'), 300);
+            }
+            
+            // 显示结果
+            if (result === 'win') {
+                resultDisplayEl.textContent = `🎉 ${mechanics.message}`;
+                resultDisplayEl.className = 'text-center text-xl font-bold py-3 h-12 text-green-600';
+                randomDrop();
+            } else if (result === 'lose') {
+                resultDisplayEl.textContent = `😢 ${mechanics.message}`;
+                resultDisplayEl.className = 'text-center text-xl font-bold py-3 h-12 text-red-600';
+            } else {
+                resultDisplayEl.textContent = `🤝 ${mechanics.message}`;
+                resultDisplayEl.className = 'text-center text-xl font-bold py-3 h-12 text-gray-600';
+            }
+            
+            updateHpDisplay();
+            updateBuffsDisplay();
+            
+            // 检查凤凰复活
+            if (gameState.currentLevel === 8 && gameState.bossHp <= 0 && !gameState.buffs.phoenixRevived) {
+                gameState.buffs.phoenixRevived = true;
+                gameState.bossHp = Math.floor(gameState.bossMaxHp / 2);
+                resultDisplayEl.textContent = '🔥 凤凰涅槃重生! 恢复半血!';
+                updateHpDisplay();
+            }
+            
+            // 检查游戏状态
+            setTimeout(() => {
+                if (gameState.playerHp <= 0) {
+                    showGameOver();
+                } else if (gameState.bossHp <= 0) {
+                    showLevelComplete();
+                }
+            }, 600);
+            
+            // 恢复按钮
+            choiceButtons.forEach(btn => btn.disabled = false);
+            playerButtons.style.opacity = '1';
+            gameState.isPlaying = false;
+        }
+
+        // 显示关卡完成
+        function showLevelComplete() {
+            createConfetti();
+            levelReward.textContent = `击败了 ${levels[gameState.currentLevel].name}!\n总回合数: ${gameState.totalTurns}`;
+            levelCompleteModal.classList.remove('hidden');
+            setTimeout(() => levelContent.style.transform = 'scale(1)', 50);
+        }
+
+        // 显示游戏结束
+        function showGameOver() {
+            gameoverModal.classList.remove('hidden');
+            setTimeout(() => gameoverContent.style.transform = 'scale(1)', 50);
+        }
+
+        // 使用道具
+        function useCard(cardId) {
+            if (!gameState.inventory[cardId] || gameState.inventory[cardId] <= 0) return;
+            
+            gameState.inventory[cardId]--;
+            
+            switch(cardId) {
+                case 'heal':
+                    const heal = Math.floor(Math.random() * 5) + 1;
+                    gameState.playerHp = Math.min(gameState.playerMaxHp, gameState.playerHp + heal);
+                    gameArea.classList.add('heal-glow');
+                    setTimeout(() => gameArea.classList.remove('heal-glow'), 600);
+                    break;
+                case 'maxhp':
+                    gameState.playerMaxHp++;
+                    gameState.playerHp++;
+                    break;
+                case 'damage':
+                    gameState.buffs.extraDamage += Math.floor(Math.random() * 5) + 1;
+                    break;
+                case 'predict':
+                    gameState.buffs.predict = true;
+                    break;
+                case 'shield':
+                    gameState.buffs.shield = 2;
+                    break;
+            }
+            
+            updateHpDisplay();
+            updateBuffsDisplay();
+            updateInventory();
+        }
+
+        // 更新背包显示
+        function updateInventory() {
+            inventoryItems.innerHTML = '';
+            let hasItems = false;
+            
+            cards.forEach(card => {
+                const count = gameState.inventory[card.id] || 0;
+                if (count > 0) {
+                    hasItems = true;
+                    const itemEl = document.createElement('div');
+                    itemEl.className = 'card-item bg-gray-100 rounded-lg p-2 text-center';
+                    itemEl.innerHTML = `
+                        <div class="text-2xl">${card.emoji}</div>
+                        <div class="text-xs text-gray-600 mt-1">${card.name}</div>
+                        <div class="text-xs font-bold text-gray-700">×${count}</div>
+                    `;
+                    itemEl.addEventListener('click', () => useCard(card.id));
+                    inventoryItems.appendChild(itemEl);
+                }
+            });
+            
+            if (!hasItems) {
+                inventoryItems.innerHTML = '<div class="col-span-4 text-center text-gray-400 py-6 text-sm">背包空空如也</div>';
+            }
+        }
+
+        // 事件监听
+        choiceButtons.forEach(button => {
+            button.addEventListener('click', () => playGame(button.dataset.choice));
+        });
+
+        inventoryBtn.addEventListener('click', () => {
+            updateInventory();
+            inventoryModal.classList.remove('hidden');
+            setTimeout(() => inventoryContent.style.transform = 'scale(1)', 50);
+        });
+
+        inventoryClose.addEventListener('click', () => {
+            inventoryContent.style.transform = 'scale(0)';
+            setTimeout(() => inventoryModal.classList.add('hidden'), 300);
+        });
+
+        dropClose.addEventListener('click', () => {
+            dropContent.style.transform = 'scale(0)';
+            setTimeout(() => dropModal.classList.add('hidden'), 300);
+        });
+
+        levelNext.addEventListener('click', () => {
+            gameState.currentLevel++;
+            if (gameState.currentLevel >= levels.length) {
+                levelReward.textContent = '🎉 恭喜你通关了所有关卡!\n你是真正的石头剪刀布之王!';
+                levelNext.textContent = '重新开始';
+                levelNext.addEventListener('click', () => window.location.reload());
+                return;
+            }
+            levelContent.style.transform = 'scale(0)';
+            setTimeout(() => {
+                levelCompleteModal.classList.add('hidden');
+                initLevel();
+            }, 300);
+        });
+
+        gameoverRestart.addEventListener('click', () => window.location.reload());
+        resetBtn.addEventListener('click', () => window.location.reload());
+
+        // 初始化游戏
+        initLevel();
+    </script>
+</body>
+</html>
